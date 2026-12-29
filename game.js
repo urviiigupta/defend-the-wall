@@ -19,19 +19,39 @@
     giant: { w: 36, h: 44, hp: 1.1, speed: 7, damage: 20, points: 100, charge: 0.2 },
   };
 
+  // Daenerys's dragons, coloured as the books describe them. `fire` runs from the hot core to the fading edge,
+  // and `pips` (fire, speed, Inferno) summarise the three multipliers.
+  const DRAGONS = {
+    drogon: {
+      name: 'Drogon', line: 'Black and scarlet. The fiercest fire, but heavy on the wing.', colour: '#ee5560',
+      power: 1.35, speed: 0.8, charge: 1, pips: [3, 1, 2], fire: ['#ffd9c2', '#ff5a36', '#d81f33', '#8a1022', '#340712'],
+    },
+    rhaegal: {
+      name: 'Rhaegal', line: 'Green and bronze. The swiftest of the three.', colour: '#93cc6c',
+      power: 1, speed: 1.35, charge: 1, pips: [2, 3, 2], fire: ['#fbffd0', '#ffd93b', '#ff8c2a', '#8cbf3f', '#2f6b34'],
+    },
+    viserion: {
+      name: 'Viserion', line: 'Cream and gold. His Inferno returns sooner.', colour: '#f0cd83',
+      power: 1, speed: 1, charge: 1.5, pips: [2, 2, 3], fire: ['#ffffff', '#ffefb5', '#f7cc62', '#ee8b38', '#b04336'],
+    },
+  };
+  const NAMES = Object.keys(DRAGONS);
+
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   canvas.width = W;
   canvas.height = H;
+  const picker = document.getElementById('picker');
+  const playArea = document.getElementById('play');
 
   const sheet = new Image();
   const tinted = {};
   const store = {
-    get() {
-      try { return Number(localStorage.getItem('defend-the-wall-best')) || 0; } catch (e) { return 0; }
+    get(key) {
+      try { return localStorage.getItem('defend-the-wall-' + key); } catch (e) { return null; }
     },
-    set(value) {
-      try { localStorage.setItem('defend-the-wall-best', String(value)); } catch (e) { /* private browsing */ }
+    set(key, value) {
+      try { localStorage.setItem('defend-the-wall-' + key, String(value)); } catch (e) { /* private browsing */ }
     },
   };
 
@@ -44,7 +64,8 @@
   let game = null;
   let clock = 0;
   let overAt = 0;
-  let best = store.get();
+  let best = Number(store.get('best')) || 0;
+  let chosen = DRAGONS[store.get('dragon')] ? store.get('dragon') : NAMES[0];
   const keys = new Set();
   const pointer = { id: null, used: false, down: false, x: 160, y: 150 };
   const fx = { fire: [], shards: [], pops: [], scorch: [], emit: 0, shake: 0 };
@@ -155,7 +176,7 @@
     game.comboLeft = 1.6;
     const gain = type.points * (1 + Math.floor(game.combo / 5));
     game.score += gain;
-    if (game.rain === 0) game.charge = Math.min(1, game.charge + type.charge * 0.8);
+    if (game.rain === 0) game.charge = Math.min(1, game.charge + type.charge * 0.8 * DRAGONS[chosen].charge);
     const big = walker.type === 'giant';
     shatter(walker.x + type.w / 2, FEET - type.h / 2, big ? 80 : 18, type.w / 2, type.h / 2);
     pop(walker.x + type.w / 2, FEET - type.h - 8, '+' + gain);
@@ -189,7 +210,7 @@
     if (game.score > best) {
       best = game.score;
       game.record = true;
-      store.set(best);
+      store.set('best', best);
     }
   }
 
@@ -205,17 +226,17 @@
 
     const kx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
     const ky = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
-    const sluggish = g.stun > 0 ? 0.35 : 1;
+    const pace = DRAGONS[chosen].speed * (g.stun > 0 ? 0.35 : 1);
     if (kx || ky) {
       pointer.used = false;
       if (kx) d.face = kx;
-      d.x += kx * 130 * dt * sluggish;
-      d.y += ky * 110 * dt * sluggish;
+      d.x += kx * 130 * dt * pace;
+      d.y += ky * 110 * dt * pace;
     } else if (pointer.used) {
       // turn toward the side being aimed at, then fly to wherever puts the breath on the pointer
       if (pointer.x > 188) d.face = 1;
       else if (pointer.x < 156) d.face = -1;
-      const ease = Math.min(1, dt * 10 * sluggish);
+      const ease = Math.min(1, dt * 10 * pace);
       const mouthX = d.face < 0 ? MOUTH.x : SPAN - 1 - MOUTH.x;
       d.x += (pointer.x - AIM.x * d.face * 64 - mouthX - d.x) * ease;
       d.y += (pointer.y - AIM.y * 64 - MOUTH.y - d.y) * ease;
@@ -251,7 +272,7 @@
     for (const w of g.walkers) {
       const type = TYPES[w.type];
       if (g.rain > 0 || burns(w.x + 2, FEET - type.h + 2, w.x + type.w - 2, FEET - 1)) {
-        w.hp -= dt * (g.wildfire > 0 ? 1.8 : 1) * (g.rain > 0 ? 1.5 : 1);
+        w.hp -= dt * DRAGONS[chosen].power * (g.wildfire > 0 ? 1.8 : 1) * (g.rain > 0 ? 1.5 : 1);
         w.hot = 0.15;
       }
       w.hot = Math.max(0, w.hot - dt);
@@ -323,7 +344,6 @@
     if (mode === 'paused') return;
     clock += dt;
     if (mode === 'play') play(dt);
-    if (mode === 'title' && clock % 3.4 < 1.5) breathe(dt, demoDragon(), false);
 
     fx.shake = Math.max(0, fx.shake - dt);
     for (const p of fx.fire) {
@@ -398,20 +418,20 @@
   }
 
   const frameOf = (speed, offset = 0) => [0, 1, 2, 1][Math.floor(clock * speed + offset) % 4];
-  const demoDragon = () => ({ x: 176, y: 68 + Math.round(Math.sin(clock * 2) * 3), face: -1 });
 
   function drawDragon(d) {
-    sprite((d.face < 0 ? 'dragon' : 'dragonR') + frameOf(7), d.x, d.y + Math.round(Math.sin(clock * 6)));
+    sprite(chosen + (d.face < 0 ? '' : 'R') + frameOf(7), d.x, d.y + Math.round(Math.sin(clock * 6)));
   }
 
   function drawFire() {
+    const { fire } = DRAGONS[chosen];
     for (const p of fx.fire) {
       const t = p.age / p.life;
-      const colour = t < 0.16 ? '#fff6c8' : t < 0.36 ? '#ffc94a' : t < 0.6 ? '#ff8c2a' : t < 0.82 ? '#e0481f' : '#8e2430';
+      const colour = fire[t < 0.16 ? 0 : t < 0.36 ? 1 : t < 0.6 ? 2 : t < 0.82 ? 3 : 4];
       const size = 2 + Math.round(t * (p.wide ? 8 : 6));
       rect(p.x - size / 2, p.y - size / 2, size, size, colour);
       if (p.streak && p.vy > 40) {          // the inferno falls in streaks
-        for (let i = 1; i < 5; i++) rect(p.x - p.vx * i * 0.008, p.y - p.vy * i * 0.008, 2, 2, i < 3 ? '#ff8c2a' : '#8e2430');
+        for (let i = 1; i < 5; i++) rect(p.x - p.vx * i * 0.008, p.y - p.vy * i * 0.008, 2, 2, fire[i < 3 ? 2 : 3]);
       }
     }
   }
@@ -448,66 +468,51 @@
   }
 
   function render() {
+    if (mode === 'title') return drawCards();
     ctx.imageSmoothingEnabled = false;
     rect(0, 0, W, H, '#070a17');
     ctx.save();
     if (fx.shake > 0 && mode !== 'paused') ctx.translate(Math.round(rand(-2, 2)), Math.round(rand(-2, 2)));
     sprite('backdrop', 0, 0);
 
-    const wall = game && mode !== 'title' ? game.wall : 100;
+    const { wall } = game;
     const sunk = mode === 'over' ? Math.min(160, (clock - overAt) * 80) : 0;
     sprite('wall' + (wall > 75 ? 0 : wall > 50 ? 1 : wall > 25 ? 2 : 3), 0, 30 + sunk);
-    for (const s of fx.scorch) rect(s.x - 2, FEET - 1, 5, 2, s.age < 1 ? '#e0481f' : '#56607f');
+    for (const s of fx.scorch) rect(s.x - 2, FEET - 1, 5, 2, s.age < 1 ? DRAGONS[chosen].fire[2] : '#56607f');
 
-    if (mode === 'title') {
-      for (let i = 0; i < 9; i++) {
-        const big = i % 4 === 0;
-        const x = W - ((clock * 11 + i * 43) % (W - 20));
-        sprite((big ? 'giant' : 'walker') + (Math.floor(clock * 4 + i) % 2), x, FEET - (big ? 44 : 16));
+    const order = [...game.walkers].sort((a, b) => (b.type === 'giant') - (a.type === 'giant'));
+    for (const w of order) {
+      const type = TYPES[w.type];
+      sprite(w.type + (w.hot > 0 ? 'Hot' : '') + (Math.floor(clock * 5 + w.phase) % 2), w.x, FEET - type.h);
+      if (w.type === 'giant') {
+        const full = TYPES.giant.hp * toughness();
+        rect(w.x + 6, FEET - 48, 24, 3, '#060914');
+        rect(w.x + 7, FEET - 47, Math.max(0, Math.round((22 * w.hp) / full)), 1, '#8ffcff');
       }
-      drawDragon(demoDragon());
-      drawFire();
-    } else {
-      const order = [...game.walkers].sort((a, b) => (b.type === 'giant') - (a.type === 'giant'));
-      for (const w of order) {
-        const type = TYPES[w.type];
-        sprite(w.type + (w.hot > 0 ? 'Hot' : '') + (Math.floor(clock * 5 + w.phase) % 2), w.x, FEET - type.h);
-        if (w.type === 'giant') {
-          const full = TYPES.giant.hp * toughness();
-          rect(w.x + 6, FEET - 48, 24, 3, '#060914');
-          rect(w.x + 7, FEET - 47, Math.max(0, Math.round((22 * w.hp) / full)), 1, '#8ffcff');
-        }
-      }
-      for (const s of game.spears) {
-        const length = Math.hypot(s.vx, s.vy) || 1;
-        for (let i = 0; i < 10; i++) {
-          rect(s.x - (s.vx / length) * i, s.y - (s.vy / length) * i, i < 3 ? 2 : 1, i < 3 ? 2 : 1, i < 3 ? '#ffffff' : '#8fd8f2');
-        }
-      }
-      if (mode !== 'over' && !(game.stun > 0 && Math.floor(clock * 14) % 2)) drawDragon(game.dragon);
-      drawFire();
-      for (const r of game.ravens) sprite('raven' + frameOf(8, r.x / 40), r.x, r.y);
     }
+    for (const s of game.spears) {
+      const length = Math.hypot(s.vx, s.vy) || 1;
+      for (let i = 0; i < 10; i++) {
+        rect(s.x - (s.vx / length) * i, s.y - (s.vy / length) * i, i < 3 ? 2 : 1, i < 3 ? 2 : 1, i < 3 ? '#ffffff' : '#8fd8f2');
+      }
+    }
+    if (mode !== 'over' && !(game.stun > 0 && Math.floor(clock * 14) % 2)) drawDragon(game.dragon);
+    drawFire();
+    for (const r of game.ravens) sprite('raven' + frameOf(8, r.x / 40), r.x, r.y);
 
     for (const s of fx.shards) rect(s.x, s.y, s.size, s.size, s.colour);
     for (const f of snow) rect(f.x, f.y, f.big ? 2 : 1, f.big ? 2 : 1, f.big ? '#ffffff' : '#b7c8ea');
     ctx.restore();
 
-    if (game && game.rain > 0 && Math.floor(clock * 10) % 3 === 0) {
+    if (game.rain > 0 && Math.floor(clock * 10) % 3 === 0) {
       ctx.globalAlpha = 0.18;
-      rect(0, 0, W, H, '#ff8c2a');
+      rect(0, 0, W, H, DRAGONS[chosen].fire[2]);
       ctx.globalAlpha = 1;
     }
     for (const p of fx.pops) text(p.label, p.x, p.y - p.age * 14, p.colour, 'small', 'center');
 
     const blink = Math.floor(clock * 2) % 2 === 0;
-    if (mode === 'title') {
-      const [, , tw] = SPRITES.title;
-      sprite('title', (W - tw) / 2, 4);
-      text('Burn the ice walkers before the Wall falls.', W / 2, 46, '#dbe6fb', 'small', 'center');
-      if (blink) text('CLICK, TAP OR PRESS SPACE', W / 2, 58, '#f4c56c', 'caps', 'center');
-      if (best) text('BEST ' + best, W / 2, 70, '#a9c4ec', 'small', 'center');
-    } else if (mode === 'play') {
+    if (mode === 'play') {
       hud();
     } else {
       ctx.globalAlpha = 0.6;
@@ -527,6 +532,52 @@
     }
   }
 
+  // ------------------------------------------------------------ dragon picker
+  const pips = (n) => '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(3 - n);
+
+  const cards = Object.entries(DRAGONS).map(([id, dragon]) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.style.setProperty('--own', dragon.colour);
+    card.innerHTML = `<canvas width="${SPAN}" height="88" aria-hidden="true"></canvas><b>${dragon.name}</b>
+      <span>${dragon.line}</span><span class="stats">${['Fire', 'Speed', 'Inferno'].map((label, i) =>
+    `<span>${label}</span><span role="img" aria-label="${dragon.pips[i]} of 3">${pips(dragon.pips[i])}</span>`).join('')}</span>`;
+    card.addEventListener('click', () => choose(id));
+    document.getElementById('dragons').append(card);
+    return card;
+  });
+
+  function drawCards() {
+    cards.forEach((card, i) => {
+      const view = card.firstElementChild.getContext('2d');
+      const [sx, sy, sw, sh] = SPRITES[NAMES[i] + frameOf(6, i)];
+      view.clearRect(0, 0, sw, sh);
+      view.drawImage(sheet, sx, sy, sw, sh, 0, 0, sw, sh);
+    });
+  }
+
+  function choose(id) {
+    chosen = id;
+    store.set('dragon', id);
+    picker.hidden = true;
+    playArea.hidden = false;
+    fit();
+    canvas.focus();
+    newGame();
+  }
+
+  function showPicker() {
+    mode = 'title';
+    keys.clear();
+    pointer.down = false;
+    playArea.hidden = true;
+    picker.hidden = false;
+    document.getElementById('best').textContent = best ? 'Best score: ' + best : '';
+    cards[NAMES.indexOf(chosen)].focus({ preventScroll: true });
+  }
+
+  document.getElementById('change').addEventListener('click', showPicker);
+
   // ------------------------------------------------------------ input
   const KEYS = {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
@@ -540,12 +591,25 @@
   }
 
   addEventListener('keydown', (e) => {
-    if (e.target.closest && e.target.closest('a')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (mode === 'title') {
+      const at = cards.indexOf(document.activeElement);
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
+      const digit = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+      if (step && at >= 0) {
+        e.preventDefault();
+        cards[(at + step + cards.length) % cards.length].focus();
+      } else if (digit >= 0) {
+        choose(NAMES[digit]);
+      }
+      return;                             // Space and Enter press the focused card
+    }
+    if (e.target.closest && e.target.closest('a, button')) return;
     const known = KEYS[e.code] || ['KeyX', 'ShiftLeft', 'ShiftRight', 'KeyP', 'Escape', 'Enter'].includes(e.code);
-    if (!known || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!known) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (mode === 'title' || mode === 'over') {
+    if (mode === 'over') {
       if (e.code === 'Space' || e.code === 'Enter') begin();
       return;
     }
@@ -570,7 +634,7 @@
     e.preventDefault();
     canvas.focus();
     const p = toGame(e);
-    if (mode === 'title' || mode === 'over') {
+    if (mode === 'over') {
       begin();
       if (mode !== 'play') return;
     } else if (mode === 'paused') {
@@ -616,7 +680,13 @@
   }
 
   sheet.onload = () => {
-    fit();
+    const [x, y, w, h] = SPRITES.title;
+    const title = document.getElementById('title');
+    title.width = w;
+    title.height = h;
+    title.style.width = w * 2 + 'px';
+    title.getContext('2d').drawImage(sheet, x, y, w, h, 0, 0, w, h);
+    showPicker();
     addEventListener('resize', fit);
     last = performance.now();
     requestAnimationFrame(frame);
@@ -624,5 +694,5 @@
   sheet.src = window.ATLAS;
 
   // small hook for automated tests
-  window.__wall = { get mode() { return mode; }, get run() { return game; }, step: update };
+  window.__wall = { get mode() { return mode; }, get run() { return game; }, get dragon() { return chosen; }, step: update };
 })();

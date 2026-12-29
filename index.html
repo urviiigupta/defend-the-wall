@@ -4,30 +4,68 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Defend the Wall</title>
-  <meta name="description" content="A tiny pixel game: fly the drake and burn the ice walkers before the Wall falls.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%238a2b33' d='M6 2h4v1h1v2h1v2h1v5h-1v1h-1v1H5v-1H4v-1H3V7h1V5h1V3h1z'/%3E%3Cpath fill='%23d4663f' d='M6 4h2v2H6zm3 3h2v2H9zM5 9h2v2H5z'/%3E%3C/svg%3E">
+  <meta name="description" content="A tiny pixel game: choose one of Daenerys's three dragons and burn the ice walkers before the Wall falls.">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Tiny5&display=swap">
   <style>
-    html, body { margin: 0; min-height: 100%; background: #070a17; color: #a9c4ec; font: 14px/1.5 system-ui, sans-serif; }
-    body { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; height: 100dvh; gap: 8px; }
-    canvas { display: block; border: 2px solid #b8924e; background: #0d1328; image-rendering: pixelated;
-      touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #070a17; color: #a9c4ec; font: 17px/1.4 Tiny5, system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+    [hidden] { display: none !important; }
+    a { color: #f4c56c; }
+    canvas { image-rendering: pixelated; }
+    main, #play { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+    #picker { width: min(860px, 100%); padding: 16px 12px; text-align: center; }
+    #picker p { margin: 0; }
+    h1 { width: 100%; margin: 0; line-height: 0; }
+    #title { max-width: 100%; }
+    .dragons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; margin: 10px 0; }
+    .dragons button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 10px 14px;
+      font: inherit; color: inherit; background: #101833; border: 2px solid #2c3a66; cursor: pointer;
+      transition: transform .12s, border-color .12s; }
+    .dragons button:hover, .dragons button:focus-visible { border-color: var(--own); outline: none; transform: translateY(-4px); }
+    .dragons canvas { width: 100%; max-width: 236px; aspect-ratio: 118 / 88; }
+    .dragons b { font: 400 21px Silkscreen, monospace; color: var(--own); }
+    .stats { display: grid; grid-template-columns: auto auto; gap: 2px 10px; align-items: center; text-align: left; }
+    .stats i { display: inline-block; width: 10px; height: 10px; margin-right: 3px; background: #2a365e; }
+    .stats i.on { background: var(--own); }
+    @media (max-width: 640px) {
+      .dragons { grid-template-columns: 1fr; }
+      .dragons button { display: grid; grid-template-columns: 42% 1fr; justify-items: start; column-gap: 10px; text-align: left; }
+      .dragons canvas { grid-row: span 3; align-self: center; }
+    }
+
+    #game { display: block; border: 2px solid #b8924e; background: #0d1328; touch-action: none; user-select: none;
+      -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
     #help { text-align: center; padding: 0 12px; }
     #help p { margin: 0; }
-    a { color: #f4c56c; }
+    #change { font: inherit; color: #f4c56c; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
     .turn { display: none; }
     @media (orientation: portrait) and (max-width: 600px) { .turn { display: block; color: #f4c56c; } }
     @media (max-height: 480px) { #help p:not(:last-child) { display: none; } }
   </style>
 </head>
 <body>
-  <canvas id="game" tabindex="0" aria-label="Defend the Wall, a game where you fly a dragon and burn ice walkers"></canvas>
-  <div id="help">
-    <p><b>Mouse or touch:</b> point where the fire should land, and hold.</p>
-    <p><b>Keys:</b> arrows or WASD to fly and turn, Space to breathe, X for Inferno, P to pause.</p>
-    <p>Catch a raven for wildfire.</p>
-    <p class="turn">Turn your phone sideways for a bigger battlefield.</p>
-    <p><a href="https://github.com/urviiigupta">&larr; Back to Urvi's GitHub</a></p>
+  <main id="picker">
+    <h1><canvas id="title" role="img" aria-label="Defend the Wall"></canvas></h1>
+    <p>Burn the ice walkers before the Wall falls. Which of Daenerys's dragons will you fly?</p>
+    <div class="dragons" id="dragons"></div>
+    <p id="best"></p>
+    <p><a href="../the-library/">&larr; Back to the library</a></p>
+  </main>
+  <div id="play" hidden>
+    <canvas id="game" tabindex="0" aria-label="Defend the Wall, a game where you fly a dragon and burn ice walkers"></canvas>
+    <div id="help">
+      <p><b>Mouse or touch:</b> point where the fire should land, and hold.</p>
+      <p><b>Keys:</b> arrows or WASD to fly and turn, Space to breathe, X for Inferno, P to pause.</p>
+      <p>Catch a raven for wildfire.</p>
+      <p class="turn">Turn your phone sideways for a bigger battlefield.</p>
+      <p><button type="button" id="change">Change dragon</button> &middot; <a href="../the-library/">The library</a></p>
+    </div>
   </div>
-  <script src="sprites.js"></script>
-  <script src="game.js"></script>
+  <script src="sprites.js?v=2"></script>
+  <script src="game.js?v=2"></script>
 </body>
 </html>

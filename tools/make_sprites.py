@@ -22,6 +22,21 @@ CHARRED = {"#1b2648": "#4a1a22", "#a8cbea": "#ffc94a", "#6f8fce": "#ff8c2a", "#9
            "#121a30": "#2b1018", "#2a395f": "#6e2130", "#5a70a3": "#ff8c2a", "#1a2443": "#3a0f18",
            "#141d36": "#3a0f18", "#93b8dc": "#ffc94a", "#8fd8f2": "#ff8c2a", "#e3fbff": "#fff6c8",
            "#4a8fc0": "#e0481f", "#dcecff": "#ffd45e", "#b9d6f2": "#ffc94a"}
+# Daenerys's dragons in their book colours: the same drake with every ember shade swapped, in this order
+EMBER = ("#8a2b33", "#d4663f", "#521a2c", "#6e2130", "#c9593c", "#f0a060", "#c4573b", "#a9403a", "#7a2b36", "#e58a4c",
+         "#54203a", "#6b293e", "#3b1530", "#38132a", "#63263a", "#4a1a2e", "#ffd08a", "#e6a35c", "#a9653c")
+DRAGONS = {
+    "drogon": ("#2a2230", "#b0333d", "#17111c", "#3d2936", "#bd2832", "#f25d4c", "#bd2832", "#541723", "#300c16",
+               "#dc454e", "#2e0f1a", "#421524", "#1e0a12", "#1a0b13", "#451725", "#201521", "#912d33", "#6d1e27",
+               "#44121c"),
+    "rhaegal": ("#2f6e4c", "#9ccf6e", "#1a4334", "#285a40", "#c48b3c", "#f2c574", "#b57c32", "#4b8a55", "#336b45",
+                "#d9a854", "#1e4a3b", "#2a5c47", "#143529", "#123023", "#2f5e45", "#173728", "#ebc57d", "#c9964a",
+                "#8f652d"),
+    "viserion": ("#d8cdaa", "#fff7dd", "#a2906a", "#c3b388", "#e2ae42", "#ffe08c", "#d29d38", "#e0bd68", "#bf9448",
+                 "#fff0b0", "#96784a", "#ad8d55", "#76592f", "#66502c", "#b6955a", "#8b774f", "#fff3c8", "#efd586",
+                 "#c6a55c"),
+}
+GOLD_HORNS = {"#f0e3c4": "#f6c24a", "#a8917a": "#b6862a", "#d8c8a6": "#e5b44a", "#776455": "#8c6420"}
 
 
 def dragon(pose):
@@ -126,8 +141,11 @@ def glyphs(family):
 def main():
     sprites = {}
     for i, pose in enumerate(("up", "mid", "down")):
-        sprites["dragon%d" % i] = dragon(pose)
-        sprites["dragonR%d" % i] = dragon(pose).flipped()
+        ember = dragon(pose)
+        for name, colours in DRAGONS.items():
+            own = cast.recolour(ember, dict(zip(EMBER, colours), **(GOLD_HORNS if name == "viserion" else {})))
+            sprites["%s%d" % (name, i)] = own
+            sprites["%sR%d" % (name, i)] = own.flipped()
     for step in (0, 1):
         walk, big = cast.walker(step), giant(step)
         sprites["walker%d" % step] = walk.flipped()
